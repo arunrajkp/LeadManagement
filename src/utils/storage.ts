@@ -16,9 +16,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
     emailEnabled: true,
     whatsappEnabled: true,
     senderEmail: '',
+    senderWhatsapp: '',
+    recipientEmail: '',
+    recipientWhatsapp: '',
     webhookUrl: '',
     messageTemplate:
-      'Hi {{contactPerson}}, checking in on {{clientName}} (current stage: {{stage}}). It has been {{days}} days since our last update — let us know if you need any further details or would like to schedule a quick call!',
+      'Reminder: Follow up with {{clientName}} (Contact: {{contactPerson}}, Stage: {{stage}}). It has been {{days}} days since the last update.',
   },
 };
 

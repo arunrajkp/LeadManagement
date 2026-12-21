@@ -107,24 +107,20 @@ export const LocationMap: React.FC<LocationMapProps> = ({
     };
   }, []);
 
-  // Swap basemap tiles cleanly when Light / Dark mode toggles
+  // Swap basemap tiles — OpenStreetMap (100% free, no API key required)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    const url = isDark
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
 
-    const tile = L.tileLayer(url, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    const tile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
     tileLayerRef.current = tile;
-  }, [isDark]);
+  }, []);
 
   // Render pinpoint map markers
   useEffect(() => {

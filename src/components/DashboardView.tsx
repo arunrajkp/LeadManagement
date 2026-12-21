@@ -33,6 +33,7 @@ import {
   TrendingDown,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import {
   CURRENCY_CONFIG,
@@ -48,6 +49,7 @@ import {
 import {
   computeDashboardSummary,
   computeDueFollowUps,
+  filterLeadsByClosedDateRange,
   filterLeadsByTimeRange,
   renderFollowUpMessage,
 } from '../utils/analytics';
@@ -102,6 +104,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [chartMode, setChartMode] = useState<'volume' | 'revenue'>('volume');
   const [locationView, setLocationView] = useState<'map' | 'chart'>('map');
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
+  const [drilldown, setDrilldown] = useState<{
+    title: string;
+    subtitle: string;
+    items: Lead[];
+  } | null>(null);
 
   const scopedLeads = useMemo(() => {
     if (typeFilter === 'All') return leads;
@@ -116,6 +123,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const filteredByDateLeads = useMemo(
     () => filterLeadsByTimeRange(scopedLeads, range, customRange),
     [scopedLeads, range, customRange]
+  );
+
+  const closedWonInPeriod = useMemo(
+    () =>
+      filterLeadsByClosedDateRange(scopedLeads, range, customRange).filter(
+        (l) => l.stage === 'Closed Won'
+      ),
+    [scopedLeads, range, customRange]
+  );
+
+  const activeLeadsInPeriod = useMemo(
+    () =>
+      filteredByDateLeads.filter(
+        (l) => l.stage !== 'Closed Won' && l.stage !== 'Closed Lost'
+      ),
+    [filteredByDateLeads]
   );
 
   const dueFollowUps = useMemo(
@@ -294,25 +317,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!item.lead.email) {
-                            onEditLead(item.lead);
+                          const targetEmail = followUp?.recipientEmail?.trim();
+                          if (!targetEmail) {
+                            onNavigate('settings');
                             return;
                           }
                           window.open(
-                            `mailto:${item.lead.email}?subject=${encodeURIComponent(`Follow-up: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
+                            `mailto:${targetEmail}?subject=${encodeURIComponent(`Lead Follow-Up Reminder: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
                             '_blank'
                           );
                           onMarkReminderSent(item.lead.id);
                         }}
                         className={`rounded-lg p-1.5 transition ${
-                          item.lead.email
+                          followUp?.recipientEmail
                             ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300'
                             : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
                         }`}
                         title={
-                          item.lead.email
-                            ? `Send Email to ${item.lead.email}`
-                            : 'No email saved — click to add email'
+                          followUp?.recipientEmail
+                            ? `Send reminder to your official mail: ${followUp.recipientEmail}`
+                            : 'Set your Official Reminder Email in Settings'
                         }
                       >
                         <Mail className="h-3.5 w-3.5" />
@@ -322,26 +346,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!item.lead.contactNumber) {
-                            onEditLead(item.lead);
+                          const targetWa = followUp?.recipientWhatsapp?.trim();
+                          if (!targetWa) {
+                            onNavigate('settings');
                             return;
                           }
                           window.open(
-                            `https://wa.me/${sanitizePhoneForWhatsApp(item.lead.contactNumber)}?text=${encodeURIComponent(msg)}`,
+                            `https://wa.me/${sanitizePhoneForWhatsApp(targetWa)}?text=${encodeURIComponent(msg)}`,
                             '_blank',
                             'noopener,noreferrer'
                           );
                           onMarkReminderSent(item.lead.id);
                         }}
                         className={`rounded-lg p-1.5 transition ${
-                          item.lead.contactNumber
+                          followUp?.recipientWhatsapp
                             ? 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300'
                             : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
                         }`}
                         title={
-                          item.lead.contactNumber
-                            ? `Send WhatsApp to ${item.lead.contactNumber}`
-                            : 'No phone saved — click to add phone'
+                          followUp?.recipientWhatsapp
+                            ? `Send reminder to your official WhatsApp: ${followUp.recipientWhatsapp}`
+                            : 'Set your Official Reminder WhatsApp in Settings'
                         }
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
@@ -415,8 +440,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Total Closed Sales */}
-        <div className="card card-hover relative overflow-hidden p-5">
+        {/* Total Closed Sales (based on Close Date) */}
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: 'Total Closed Sales — Clients List',
+              subtitle: `${closedWonInPeriod.length} deals won based on Close Date · ${formatCurrency(summary.closedSalesValue, currency)}`,
+              items: closedWonInPeriod,
+            })
+          }
+          className="card card-hover relative overflow-hidden p-5 text-left"
+        >
           <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-emerald-500/10 blur-2xl" />
           <div className="flex items-start justify-between">
             <div>
@@ -452,10 +487,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {summary.salesDeltaPct.toFixed(0)}% vs last mo
             </span>
             <span className="font-medium text-slate-500 dark:text-slate-400">
-              {summary.closedWonCount} won
+              {summary.closedWonCount} won · View list →
             </span>
           </div>
-        </div>
+        </button>
 
         {/* Conversion Rate */}
         <div className="card card-hover relative overflow-hidden p-5">
@@ -489,8 +524,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Total Leads */}
-        <div className="card card-hover relative overflow-hidden p-5">
+        {/* Total Leads (based on Lead Date) */}
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: 'Total Leads — Clients List',
+              subtitle: `${filteredByDateLeads.length} leads based on Lead Date`,
+              items: filteredByDateLeads,
+            })
+          }
+          className="card card-hover relative overflow-hidden p-5 text-left"
+        >
           <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-sky-500/10 blur-2xl" />
           <div className="flex items-start justify-between">
             <div>
@@ -515,10 +560,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {summary.upsellLeadsCount} Upsell
             </span>
           </div>
-        </div>
+        </button>
 
         {/* Active Pipeline Value */}
-        <div className="card card-hover relative overflow-hidden p-5">
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: 'Active Pipeline — Open Clients',
+              subtitle: `${activeLeadsInPeriod.length} open deals worth ${formatCurrency(summary.activePipelineValue, currency)}`,
+              items: activeLeadsInPeriod,
+            })
+          }
+          className="card card-hover relative overflow-hidden p-5 text-left"
+        >
           <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-amber-500/10 blur-2xl" />
           <div className="flex items-start justify-between">
             <div>
@@ -541,7 +596,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Avg: {formatCurrency(summary.avgDealSize, currency, true)}
             </span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Monthly Target Mini Banner + Secondary KPIs */}
@@ -1387,6 +1442,94 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* KPI Drilldown Client List Modal */}
+      {drilldown && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm animate-fade-in"
+          onClick={() => setDrilldown(null)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-slide-up dark:border-slate-700 dark:bg-surface-cardDark"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  {drilldown.title}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {drilldown.subtitle}
+                </p>
+              </div>
+              <button
+                onClick={() => setDrilldown(null)}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                aria-label="Close list"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-auto">
+              {drilldown.items.length === 0 ? (
+                <p className="py-12 text-center text-sm text-slate-400">
+                  No clients found for this selection.
+                </p>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                    <tr>
+                      <th className="px-5 py-3">Client</th>
+                      <th className="px-3 py-3">Location</th>
+                      <th className="px-3 py-3">Stage</th>
+                      <th className="px-3 py-3">Lead Date</th>
+                      <th className="px-3 py-3">Close Date</th>
+                      <th className="px-5 py-3 text-right">Approx. Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {drilldown.items.map((lead) => (
+                      <tr
+                        key={lead.id}
+                        onClick={() => {
+                          setDrilldown(null);
+                          onEditLead(lead);
+                        }}
+                        className="cursor-pointer hover:bg-indigo-50/40 dark:hover:bg-slate-800/50"
+                      >
+                        <td className="px-5 py-3">
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {lead.clientName}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {lead.contactPerson || 'No contact'}
+                            {lead.contactNumber ? ` · ${lead.contactNumber}` : ''}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
+                          {lead.location || '—'}
+                        </td>
+                        <td className="px-3 py-3">
+                          <StageBadge stage={lead.stage} />
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-500 whitespace-nowrap">
+                          {formatDateShort(lead.createdAt)}
+                        </td>
+                        <td className="px-3 py-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {formatDateShort(lead.closedAt)}
+                        </td>
+                        <td className="px-5 py-3 text-right font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
+                          {formatCurrency(lead.approximateCost, currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

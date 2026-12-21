@@ -26,6 +26,9 @@ export interface FollowUpSettings {
   emailEnabled: boolean;
   whatsappEnabled: boolean;
   senderEmail: string;
+  senderWhatsapp?: string;
+  recipientEmail?: string;
+  recipientWhatsapp?: string;
   webhookUrl: string;
   messageTemplate: string;
 }

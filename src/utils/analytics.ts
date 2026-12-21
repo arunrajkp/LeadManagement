@@ -158,16 +158,37 @@ export function filterLeadsByTimeRange(
   return leads.filter((l) => monthSet.has(getMonthKey(l.createdAt)));
 }
 
+export function filterLeadsByClosedDateRange(
+  leads: Lead[],
+  range: TimeRange,
+  customRange?: CustomDateRange
+): Lead[] {
+  if (range === 'all') return leads;
+  if (range === 'custom' && customRange?.start && customRange?.end) {
+    const start = customRange.start <= customRange.end ? customRange.start : customRange.end;
+    const end = customRange.start <= customRange.end ? customRange.end : customRange.start;
+    return leads.filter((l) => {
+      const dt = l.closedAt || l.createdAt;
+      return dt >= start && dt <= end;
+    });
+  }
+  const monthSet = new Set(generateMonthKeys(leads, range, customRange));
+  return leads.filter((l) => monthSet.has(getMonthKey(l.closedAt || l.createdAt)));
+}
+
 export function computeDashboardSummary(
   leads: Lead[],
   range: TimeRange = '12m',
   customRange?: CustomDateRange
 ): DashboardSummary {
   const monthKeys = generateMonthKeys(leads, range, customRange);
+  // Total Leads are based on Lead Date (createdAt)
   const filteredLeads = filterLeadsByTimeRange(leads, range, customRange);
+  // Closed Sales (Won/Lost) are based on Close Date (closedAt)
+  const closedInPeriod = filterLeadsByClosedDateRange(leads, range, customRange);
 
-  const wonLeads = filteredLeads.filter((l) => l.stage === 'Closed Won');
-  const lostLeads = filteredLeads.filter((l) => l.stage === 'Closed Lost');
+  const wonLeads = closedInPeriod.filter((l) => l.stage === 'Closed Won');
+  const lostLeads = closedInPeriod.filter((l) => l.stage === 'Closed Lost');
   const activeLeadsArr = filteredLeads.filter(
     (l) => l.stage !== 'Closed Won' && l.stage !== 'Closed Lost'
   );

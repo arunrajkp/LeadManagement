@@ -321,10 +321,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Automated Follow-Up Reminders (Email &amp; WhatsApp)
+                Automated Follow-Up Reminders (To Your Official Mail &amp; WhatsApp)
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Flags open leads (excluding Won/Lost) older than your chosen day count, and repeats every X days from the last sent message if status hasn&apos;t changed.
+                Sends stale-lead reminders (excluding Won/Lost) to <strong>your own official email &amp; WhatsApp</strong> after your chosen day count, repeating every X days from the last reminder if status hasn&apos;t changed.
               </p>
             </div>
           </div>
@@ -396,20 +396,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Sender Email (Optional)
+              Receive Reminder Email (Official Mail ID)
             </label>
             <input
               type="email"
-              value={followUp.senderEmail}
-              onChange={(e) => updateFollowUp({ senderEmail: e.target.value })}
-              placeholder="sales@yourcompany.com"
+              value={followUp.recipientEmail || ''}
+              onChange={(e) => updateFollowUp({ recipientEmail: e.target.value })}
+              placeholder="official@yourcompany.com"
               className="input-field"
             />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Automation Webhook URL (Optional)
+              Receive Reminder WhatsApp (Official Number)
+            </label>
+            <input
+              type="tel"
+              value={followUp.recipientWhatsapp || ''}
+              onChange={(e) => updateFollowUp({ recipientWhatsapp: e.target.value })}
+              placeholder="+91 98765 43210"
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Send From Email (App / Personal Mail)
+            </label>
+            <input
+              type="email"
+              value={followUp.senderEmail}
+              onChange={(e) => updateFollowUp({ senderEmail: e.target.value })}
+              placeholder="personal-sender@gmail.com"
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Send From WhatsApp (App / Personal Number)
+            </label>
+            <input
+              type="tel"
+              value={followUp.senderWhatsapp || ''}
+              onChange={(e) => updateFollowUp({ senderWhatsapp: e.target.value })}
+              placeholder="+91 90000 00000"
+              className="input-field"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Automation Webhook URL (Optional — for automatic background sending)
             </label>
             <input
               type="url"
