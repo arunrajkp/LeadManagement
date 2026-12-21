@@ -155,9 +155,7 @@ export default function App() {
       }
       setSupabaseStatus('connected');
       setSupabaseError(undefined);
-      if (data.length > 0) {
-        setLeads(data);
-      }
+      setLeads(data);
     };
     syncInitial();
 
@@ -359,10 +357,27 @@ export default function App() {
       if (updated) {
         const u = updated as Lead;
         appendStatusLog(u, u.stage, u.stage, `Follow-up reminder sent (#${u.reminderCount})`);
+        const webhookUrl = settings.followUp?.webhookUrl?.trim();
+        if (webhookUrl) {
+          fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              leadId: u.id,
+              clientName: u.clientName,
+              contactPerson: u.contactPerson,
+              contactNumber: u.contactNumber,
+              email: u.email,
+              stage: u.stage,
+              reminderCount: u.reminderCount,
+              sentAt: now,
+            }),
+          }).catch(() => {});
+        }
         notify(`Reminder logged for "${u.clientName}" — next in ${settings.followUp?.reminderDays ?? 10} days`);
       }
     },
-    [appendStatusLog, notify, settings.followUp?.reminderDays]
+    [appendStatusLog, notify, settings.followUp?.reminderDays, settings.followUp?.webhookUrl]
   );
 
   const handleDuplicateLead = useCallback(

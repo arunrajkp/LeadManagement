@@ -74,6 +74,10 @@
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   background: #e2e8f0;
 }
+.leadpulse-pin-icon {
+  background: transparent !important;
+  border: none !important;
+}
 .dark .leaflet-container {
   background: #0f172a;
 }

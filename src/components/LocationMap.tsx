@@ -32,7 +32,7 @@ export const LocationMap: React.FC<LocationMapProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const markerMapRef = useRef<Map<string, L.CircleMarker>>(new Map());
+  const markerMapRef = useRef<Map<string, L.Marker>>(new Map());
 
   const [resolvedCoords, setResolvedCoords] = useState<Record<string, LatLng>>({});
   const [metricMode, setMetricMode] = useState<'leads' | 'revenue'>('leads');
@@ -126,7 +126,7 @@ export const LocationMap: React.FC<LocationMapProps> = ({
     tileLayerRef.current = tile;
   }, [isDark]);
 
-  // Render proportional glowing circle markers
+  // Render pinpoint map markers
   useEffect(() => {
     const map = mapRef.current;
     const group = markersLayerRef.current;
@@ -137,18 +137,9 @@ export const LocationMap: React.FC<LocationMapProps> = ({
 
     if (mappedLocations.length === 0) return;
 
-    const maxMetric = Math.max(
-      1,
-      ...mappedLocations.map((l) => (metricMode === 'leads' ? l.count : l.closedSalesValue))
-    );
-
     const bounds: L.LatLngExpression[] = [];
 
     mappedLocations.forEach((loc) => {
-      const value = metricMode === 'leads' ? loc.count : loc.closedSalesValue;
-      const ratio = Math.sqrt(Math.max(0.08, value / maxMetric));
-      const radius = 10 + ratio * 22;
-
       const isSelected = activeLocation === loc.location;
       const color =
         loc.conversionRate >= 65
@@ -157,30 +148,42 @@ export const LocationMap: React.FC<LocationMapProps> = ({
             ? '#6366F1' // Indigo solid conversion
             : '#F59E0B'; // Amber growing pipeline
 
-      // Outer subtle glow ring
-      L.circleMarker([loc.coords.lat, loc.coords.lng], {
-        radius: radius + 7,
-        color,
-        weight: 0,
-        fillColor: color,
-        fillOpacity: isSelected ? 0.35 : 0.16,
-        interactive: false,
-      }).addTo(group);
+      const pinScale = isSelected ? 1.18 : 1;
+      const pinW = Math.round(36 * pinScale);
+      const pinH = Math.round(46 * pinScale);
+      const badgeText =
+        metricMode === 'leads'
+          ? String(loc.count)
+          : formatCurrency(loc.closedSalesValue, currency, true).replace(/[₹$€]/g, '');
 
-      // Main interactive bubble marker
-      const marker = L.circleMarker([loc.coords.lat, loc.coords.lng], {
-        radius,
-        color: isSelected ? (isDark ? '#FFFFFF' : '#0F172A') : '#FFFFFF',
-        weight: isSelected ? 3 : 2,
-        fillColor: color,
-        fillOpacity: 0.88,
+      const pinIcon = L.divIcon({
+        className: 'leadpulse-pin-icon',
+        html: `
+          <div style="position: relative; width: ${pinW}px; height: ${pinH}px; transform-origin: bottom center; filter: drop-shadow(0 4px 8px rgba(15,23,42,0.32)); cursor: pointer;">
+            <svg viewBox="0 0 36 46" width="${pinW}" height="${pinH}" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 0C8.059 0 0 8.059 0 18c0 12.75 18 28 18 28s18-15.25 18-28C36 8.059 27.941 0 18 0z" fill="${color}" stroke="${isSelected ? '#0F172A' : '#FFFFFF'}" stroke-width="${isSelected ? '3' : '2.2'}"/>
+              <circle cx="18" cy="17" r="11" fill="#FFFFFF" fill-opacity="0.96"/>
+            </svg>
+            <div style="position: absolute; top: ${Math.round(6 * pinScale)}px; left: 0; width: 100%; text-align: center; font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-size: ${badgeText.length > 3 ? Math.round(9 * pinScale) : Math.round(11 * pinScale)}px; font-weight: 800; color: ${color}; line-height: ${Math.round(22 * pinScale)}px;">
+              ${badgeText}
+            </div>
+          </div>
+        `,
+        iconSize: [pinW, pinH],
+        iconAnchor: [pinW / 2, pinH],
+        popupAnchor: [0, -pinH + 4],
+      });
+
+      const marker = L.marker([loc.coords.lat, loc.coords.lng], {
+        icon: pinIcon,
+        zIndexOffset: isSelected ? 1000 : loc.count * 10,
       }).addTo(group);
 
       const salesStr = formatCurrency(loc.closedSalesValue, currency, true);
       const pipeStr = formatCurrency(loc.pipelineValue, currency, true);
 
       const popupHtml = `
-        <div style="font-family: 'Plus Jakarta Sans', Inter, sans-serif; min-width: 190px; padding: 2px;">
+        <div style="font-family: 'Plus Jakarta Sans', Inter, sans-serif; min-width: 195px; padding: 2px;">
           <div style="font-weight: 800; font-size: 14px; color: #0F172A; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <span>${loc.location}</span>
             <span style="font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: ${color}20; color: ${color};">${loc.conversionRate}%</span>
@@ -204,7 +207,7 @@ export const LocationMap: React.FC<LocationMapProps> = ({
 
       marker.bindTooltip(`${loc.location}: ${loc.count} leads · ${salesStr}`, {
         direction: 'top',
-        offset: [0, -radius * 0.7],
+        offset: [0, -pinH + 2],
         className: 'leadpulse-map-tooltip',
       });
       marker.bindPopup(popupHtml, { closeButton: false, className: 'leadpulse-map-popup' });
@@ -217,7 +220,7 @@ export const LocationMap: React.FC<LocationMapProps> = ({
     });
 
     if (bounds.length > 0 && !activeLocation) {
-      map.fitBounds(L.latLngBounds(bounds), { padding: [44, 44], maxZoom: 7 });
+      map.fitBounds(L.latLngBounds(bounds), { padding: [48, 48], maxZoom: 7 });
     }
   }, [mappedLocations, metricMode, currency, isDark, activeLocation]);
 

@@ -290,27 +290,62 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {followUp?.emailEnabled !== false && item.lead.email && (
-                      <a
-                        href={`mailto:${item.lead.email}?subject=${encodeURIComponent(`Follow-up: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`}
-                        onClick={() => onMarkReminderSent(item.lead.id)}
-                        className="rounded-lg bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300"
-                        title="Send Email & Mark Sent"
+                    {followUp?.emailEnabled !== false && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!item.lead.email) {
+                            onEditLead(item.lead);
+                            return;
+                          }
+                          window.open(
+                            `mailto:${item.lead.email}?subject=${encodeURIComponent(`Follow-up: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
+                            '_blank'
+                          );
+                          onMarkReminderSent(item.lead.id);
+                        }}
+                        className={`rounded-lg p-1.5 transition ${
+                          item.lead.email
+                            ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300'
+                            : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
+                        }`}
+                        title={
+                          item.lead.email
+                            ? `Send Email to ${item.lead.email}`
+                            : 'No email saved — click to add email'
+                        }
                       >
                         <Mail className="h-3.5 w-3.5" />
-                      </a>
+                      </button>
                     )}
-                    {followUp?.whatsappEnabled !== false && item.lead.contactNumber && (
-                      <a
-                        href={`https://wa.me/${sanitizePhoneForWhatsApp(item.lead.contactNumber)}?text=${encodeURIComponent(msg)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={() => onMarkReminderSent(item.lead.id)}
-                        className="rounded-lg bg-green-50 p-1.5 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300"
-                        title="Send WhatsApp & Mark Sent"
+                    {followUp?.whatsappEnabled !== false && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!item.lead.contactNumber) {
+                            onEditLead(item.lead);
+                            return;
+                          }
+                          window.open(
+                            `https://wa.me/${sanitizePhoneForWhatsApp(item.lead.contactNumber)}?text=${encodeURIComponent(msg)}`,
+                            '_blank',
+                            'noopener,noreferrer'
+                          );
+                          onMarkReminderSent(item.lead.id);
+                        }}
+                        className={`rounded-lg p-1.5 transition ${
+                          item.lead.contactNumber
+                            ? 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300'
+                            : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
+                        }`}
+                        title={
+                          item.lead.contactNumber
+                            ? `Send WhatsApp to ${item.lead.contactNumber}`
+                            : 'No phone saved — click to add phone'
+                        }
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
-                      </a>
+                      </button>
                     )}
                     <button
                       onClick={() => onMarkReminderSent(item.lead.id)}
