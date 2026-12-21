@@ -8,29 +8,68 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Download, Loader2, Map as MapIcon, MapPin, Presentation, Printer } from 'lucide-react';
-import { CurrencyCode, CustomDateRange, Lead, TimeRange } from '../types';
-import { computeDashboardSummary } from '../utils/analytics';
-import { formatCurrency } from '../utils/format';
+import {
+  BarChart3,
+  BellRing,
+  CheckCircle2,
+  Download,
+  Loader2,
+  Mail,
+  Map as MapIcon,
+  MapPin,
+  MessageCircle,
+  Presentation,
+  Printer,
+} from 'lucide-react';
+import {
+  CurrencyCode,
+  CustomDateRange,
+  FollowUpSettings,
+  Lead,
+  LeadStatusLog,
+  NavPage,
+  TimeRange,
+} from '../types';
+import {
+  computeDashboardSummary,
+  computeDueFollowUps,
+  renderFollowUpMessage,
+} from '../utils/analytics';
+import {
+  formatCurrency,
+  formatDateShort,
+  sanitizePhoneForWhatsApp,
+} from '../utils/format';
 import { exportDashboardToPPT } from '../utils/exportPpt';
 import { LocationMap } from './LocationMap';
+import { StageBadge } from './Badge';
 
 interface ReportsViewProps {
   leads: Lead[];
+  statusLogs: LeadStatusLog[];
   currency: CurrencyCode;
   monthlyTarget: number;
   companyName: string;
+  followUp?: FollowUpSettings;
   isDark: boolean;
+  onMarkReminderSent: (id: string) => void;
+  onEditLead: (lead: Lead) => void;
+  onNavigate: (page: NavPage) => void;
   onExportCSV: () => void;
   onNotify: (msg: string, tone?: 'success' | 'info') => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   leads,
+  statusLogs,
   currency,
   monthlyTarget,
   companyName,
+  followUp,
   isDark,
+  onMarkReminderSent,
+  onEditLead,
+  onNavigate,
   onExportCSV,
   onNotify,
 }) => {
@@ -52,6 +91,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     () => computeDashboardSummary(leads, range, customRange),
     [leads, range, customRange]
   );
+
+  const dueFollowUps = useMemo(
+    () => computeDueFollowUps(leads, followUp),
+    [leads, followUp]
+  );
+
+  const markedFollowUpLogs = useMemo(
+    () => statusLogs.filter((l) => (l.note || '').toLowerCase().includes('follow-up reminder')),
+    [statusLogs]
+  );
+
+  const addDaysStr = (dateStr: string, days: number) => {
+    const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+    if (!y || !m || !d) return dateStr;
+    const dt = new Date(y, m - 1, d + days);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  };
+
+  const reminderDays = followUp?.reminderDays ?? 10;
 
   const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.22)';
   const axisColor = isDark ? '#94A3B8' : '#64748B';
@@ -508,6 +566,223 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </td>
               </tr>
             </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Follow-Up Clients Report Section */}
+      <div className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <BellRing className="h-4 w-4 text-amber-500" />
+              Follow-Up Clients Report ({dueFollowUps.length} Due)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Open leads (excluding Won/Lost) ≥ {reminderDays} days since lead date or last follow-up reminder
+            </p>
+          </div>
+          <button
+            onClick={() => onNavigate('settings')}
+            className="btn-secondary px-3 py-1.5 text-xs no-print"
+          >
+            Reminder Settings
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+              <tr>
+                <th className="px-5 py-3">Client</th>
+                <th className="px-3.5 py-3">Location</th>
+                <th className="px-3.5 py-3">Stage</th>
+                <th className="px-3.5 py-3">Lead Date</th>
+                <th className="px-3.5 py-3">Last Follow-Up Marked</th>
+                <th className="px-3.5 py-3 text-right">Days Elapsed</th>
+                <th className="px-3.5 py-3 text-right">Sent #</th>
+                <th className="px-3.5 py-3">Next Due Date</th>
+                <th className="px-5 py-3 text-right no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {dueFollowUps.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-10 text-center text-sm text-slate-400">
+                    All caught up! No clients are currently due for follow-up.
+                  </td>
+                </tr>
+              ) : (
+                dueFollowUps.map((item) => {
+                  const msg = renderFollowUpMessage(
+                    followUp?.messageTemplate ||
+                      'Reminder: Follow up with {{clientName}} ({{stage}}).',
+                    item.lead,
+                    item.daysSinceReference
+                  );
+                  const nextDue = addDaysStr(item.referenceDate, reminderDays);
+                  return (
+                    <tr
+                      key={item.lead.id}
+                      className="hover:bg-amber-50/40 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="px-5 py-3">
+                        <button
+                          onClick={() => onEditLead(item.lead)}
+                          className="text-left font-bold text-slate-900 hover:text-brand-600 dark:text-white dark:hover:text-brand-400"
+                        >
+                          {item.lead.clientName}
+                        </button>
+                        <p className="text-[11px] text-slate-400">
+                          {item.lead.contactPerson || 'No contact'}
+                          {item.lead.contactNumber ? ` · ${item.lead.contactNumber}` : ''}
+                        </p>
+                      </td>
+                      <td className="px-3.5 py-3 text-xs text-slate-600 dark:text-slate-300">
+                        {item.lead.location || '—'}
+                      </td>
+                      <td className="px-3.5 py-3">
+                        <StageBadge stage={item.lead.stage} />
+                      </td>
+                      <td className="px-3.5 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {formatDateShort(item.lead.createdAt)}
+                      </td>
+                      <td className="px-3.5 py-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                        {item.lead.lastReminderSentAt
+                          ? formatDateShort(item.lead.lastReminderSentAt)
+                          : 'Never'}
+                      </td>
+                      <td className="px-3.5 py-3 text-right">
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                          {item.daysSinceReference}d
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-3 text-right text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {item.lead.reminderCount || 0}
+                      </td>
+                      <td className="px-3.5 py-3 text-xs text-rose-600 dark:text-rose-400 whitespace-nowrap font-semibold">
+                        {formatDateShort(nextDue)}
+                      </td>
+                      <td className="px-5 py-3 text-right no-print">
+                        <div className="inline-flex items-center gap-1">
+                          {followUp?.emailEnabled !== false && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const email = followUp?.recipientEmail?.trim();
+                                if (!email) {
+                                  onNavigate('settings');
+                                  return;
+                                }
+                                window.open(
+                                  `mailto:${email}?subject=${encodeURIComponent(`Lead Follow-Up Reminder: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
+                                  '_blank'
+                                );
+                                onMarkReminderSent(item.lead.id);
+                              }}
+                              className="rounded-lg bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300"
+                              title="Send reminder to your official mail"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {followUp?.whatsappEnabled !== false && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const wa = followUp?.recipientWhatsapp?.trim();
+                                if (!wa) {
+                                  onNavigate('settings');
+                                  return;
+                                }
+                                window.open(
+                                  `https://wa.me/${sanitizePhoneForWhatsApp(wa)}?text=${encodeURIComponent(msg)}`,
+                                  '_blank',
+                                  'noopener,noreferrer'
+                                );
+                                onMarkReminderSent(item.lead.id);
+                              }}
+                              className="rounded-lg bg-green-50 p-1.5 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300"
+                              title="Send reminder to your official WhatsApp"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onMarkReminderSent(item.lead.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/20 dark:text-emerald-300"
+                            title="Mark follow-up done today"
+                          >
+                            <CheckCircle2 className="h-3 w-3" /> Done
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* History of Marked Follow-Ups Table */}
+      <div className="card overflow-hidden">
+        <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Marked Follow-Up History ({markedFollowUpLogs.length})
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Exact date &amp; time log of every follow-up marked as sent/done
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+              <tr>
+                <th className="px-5 py-3">Date &amp; Time Marked</th>
+                <th className="px-4 py-3">Client</th>
+                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Stage</th>
+                <th className="px-5 py-3">Note</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {markedFollowUpLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-sm text-slate-400">
+                    No follow-ups marked yet. Click Done / Email / WhatsApp on any due lead to record it here.
+                  </td>
+                </tr>
+              ) : (
+                markedFollowUpLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className="px-5 py-3 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      {new Date(log.changedAt).toLocaleString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
+                      {log.clientName}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
+                      {log.location || '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StageBadge stage={log.toStage} />
+                    </td>
+                    <td className="px-5 py-3 text-xs text-slate-500 dark:text-slate-400">
+                      {log.note || 'Follow-up reminder sent'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
           </table>
         </div>
       </div>

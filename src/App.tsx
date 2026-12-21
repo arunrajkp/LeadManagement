@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  BellRing,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,8 @@ import {
   History,
   Kanban,
   LayoutDashboard,
+  Mail,
+  MessageCircle,
   Moon,
   Plus,
   Search,
@@ -50,7 +53,8 @@ import {
   upsertLeadInSupabase,
   upsertManyLeadsInSupabase,
 } from './lib/supabase';
-import { todayISO } from './utils/format';
+import { sanitizePhoneForWhatsApp, todayISO } from './utils/format';
+import { computeDueFollowUps, renderFollowUpMessage } from './utils/analytics';
 import { DashboardView } from './components/DashboardView';
 import { LeadsView } from './components/LeadsView';
 import { PipelineView } from './components/PipelineView';
@@ -83,7 +87,9 @@ export default function App() {
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [defaultLeadType, setDefaultLeadType] = useState<LeadType>('New');
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [alertMenuOpen, setAlertMenuOpen] = useState(false);
   const quickMenuRef = useRef<HTMLDivElement>(null);
+  const alertMenuRef = useRef<HTMLDivElement>(null);
 
   // Confirm modal state
   const [confirmState, setConfirmState] = useState<{
@@ -202,11 +208,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalOpen]);
 
-  // Close quick menu dropdown on outside click
+  // Close dropdown menus on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
         setQuickMenuOpen(false);
+      }
+      if (alertMenuRef.current && !alertMenuRef.current.contains(e.target as Node)) {
+        setAlertMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onClick);
@@ -469,6 +478,11 @@ export default function App() {
     [leads]
   );
 
+  const dueFollowUps = useMemo(
+    () => computeDueFollowUps(leads, settings.followUp),
+    [leads, settings.followUp]
+  );
+
   const handleGlobalSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (page !== 'leads') setPage('leads');
@@ -637,6 +651,134 @@ export default function App() {
               {CURRENCY_CONFIG[settings.currency].label}
             </button>
 
+            {/* Follow-Up Alert Bell (next to Light/Dark toggle) */}
+            <div className="relative" ref={alertMenuRef}>
+              <button
+                onClick={() => setAlertMenuOpen((o) => !o)}
+                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-amber-50 hover:text-amber-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-amber-500/20"
+                aria-label="Follow-up alerts"
+                title={`${dueFollowUps.length} follow-up alerts due`}
+              >
+                <BellRing className={`h-4 w-4 ${dueFollowUps.length > 0 ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                {dueFollowUps.length > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-sm">
+                    {dueFollowUps.length}
+                  </span>
+                )}
+              </button>
+
+              {alertMenuOpen && (
+                <div className="absolute right-0 mt-2 w-[340px] max-w-[92vw] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-slide-up dark:border-slate-700 dark:bg-surface-cardDark">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        Follow-Up Alerts ({dueFollowUps.length})
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Open leads ≥ {settings.followUp?.reminderDays ?? 10} days
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setAlertMenuOpen(false);
+                        setPage('reports');
+                      }}
+                      className="text-[11px] font-bold text-brand-600 hover:underline dark:text-brand-400"
+                    >
+                      View Report →
+                    </button>
+                  </div>
+
+                  <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+                    {dueFollowUps.length === 0 ? (
+                      <p className="px-4 py-8 text-center text-xs text-slate-400">
+                        All caught up! No follow-ups due right now.
+                      </p>
+                    ) : (
+                      dueFollowUps.map((item) => {
+                        const msg = renderFollowUpMessage(
+                          settings.followUp?.messageTemplate ||
+                            'Reminder: Follow up with {{clientName}} ({{stage}}).',
+                          item.lead,
+                          item.daysSinceReference
+                        );
+                        return (
+                          <div
+                            key={item.lead.id}
+                            className="flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                {item.lead.clientName}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {item.lead.stage} · {item.daysSinceReference}d overdue
+                                {item.lead.lastReminderSentAt ? ` · Last: ${item.lead.lastReminderSentAt}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {settings.followUp?.emailEnabled !== false && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const email = settings.followUp?.recipientEmail?.trim();
+                                    if (!email) {
+                                      setAlertMenuOpen(false);
+                                      setPage('settings');
+                                      return;
+                                    }
+                                    window.open(
+                                      `mailto:${email}?subject=${encodeURIComponent(`Lead Follow-Up Reminder: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
+                                      '_blank'
+                                    );
+                                    handleMarkReminderSent(item.lead.id);
+                                  }}
+                                  className="rounded-lg bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300"
+                                  title="Send to your official mail"
+                                >
+                                  <Mail className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {settings.followUp?.whatsappEnabled !== false && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const wa = settings.followUp?.recipientWhatsapp?.trim();
+                                    if (!wa) {
+                                      setAlertMenuOpen(false);
+                                      setPage('settings');
+                                      return;
+                                    }
+                                    window.open(
+                                      `https://wa.me/${sanitizePhoneForWhatsApp(wa)}?text=${encodeURIComponent(msg)}`,
+                                      '_blank',
+                                      'noopener,noreferrer'
+                                    );
+                                    handleMarkReminderSent(item.lead.id);
+                                  }}
+                                  className="rounded-lg bg-green-50 p-1.5 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300"
+                                  title="Send to your official WhatsApp"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleMarkReminderSent(item.lead.id)}
+                                className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/20 dark:text-emerald-300"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Theme Toggle */}
             <button
               onClick={() =>
@@ -715,12 +857,10 @@ export default function App() {
               leads={leads}
               currency={settings.currency}
               monthlyTarget={settings.monthlyTarget}
-              followUp={settings.followUp}
               isDark={settings.theme === 'dark'}
               onQuickAddLead={openNewLead}
               onEditLead={openEditLead}
               onQuickStageChange={handleQuickStageChange}
-              onMarkReminderSent={handleMarkReminderSent}
               onExportCSV={handleExportCSV}
               onNavigate={setPage}
             />
@@ -767,10 +907,15 @@ export default function App() {
           {page === 'reports' && (
             <ReportsView
               leads={leads}
+              statusLogs={statusLogs}
               currency={settings.currency}
               monthlyTarget={settings.monthlyTarget}
               companyName={settings.companyName}
+              followUp={settings.followUp}
               isDark={settings.theme === 'dark'}
+              onMarkReminderSent={handleMarkReminderSent}
+              onEditLead={openEditLead}
+              onNavigate={setPage}
               onExportCSV={handleExportCSV}
               onNotify={notify}
             />

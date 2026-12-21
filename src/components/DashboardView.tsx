@@ -16,16 +16,13 @@ import {
 import {
   ArrowUpRight,
   BarChart3,
-  BellRing,
   Briefcase,
   CheckCircle2,
   Download,
   IndianRupee,
   Kanban,
-  Mail,
   Map as MapIcon,
   MapPin,
-  MessageCircle,
   Phone,
   Plus,
   Sparkles,
@@ -39,7 +36,6 @@ import {
   CURRENCY_CONFIG,
   CurrencyCode,
   CustomDateRange,
-  FollowUpSettings,
   Lead,
   LeadStage,
   LeadType,
@@ -48,17 +44,14 @@ import {
 } from '../types';
 import {
   computeDashboardSummary,
-  computeDueFollowUps,
   filterLeadsByClosedDateRange,
   filterLeadsByTimeRange,
-  renderFollowUpMessage,
 } from '../utils/analytics';
 import {
   formatCurrency,
   formatDateShort,
   getInitials,
   sanitizePhoneForTel,
-  sanitizePhoneForWhatsApp,
 } from '../utils/format';
 import { LeadTypeBadge, StageBadge } from './Badge';
 import { LocationMap } from './LocationMap';
@@ -67,12 +60,10 @@ interface DashboardViewProps {
   leads: Lead[];
   currency: CurrencyCode;
   monthlyTarget: number;
-  followUp?: FollowUpSettings;
   isDark: boolean;
   onQuickAddLead: (type?: LeadType) => void;
   onEditLead: (lead: Lead) => void;
   onQuickStageChange: (id: string, stage: LeadStage) => void;
-  onMarkReminderSent: (id: string) => void;
   onExportCSV: () => void;
   onNavigate: (page: NavPage) => void;
 }
@@ -81,12 +72,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   leads,
   currency,
   monthlyTarget,
-  followUp,
   isDark,
   onQuickAddLead,
   onEditLead,
   onQuickStageChange,
-  onMarkReminderSent,
   onExportCSV,
   onNavigate,
 }) => {
@@ -139,11 +128,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         (l) => l.stage !== 'Closed Won' && l.stage !== 'Closed Lost'
       ),
     [filteredByDateLeads]
-  );
-
-  const dueFollowUps = useMemo(
-    () => computeDueFollowUps(leads, followUp),
-    [leads, followUp]
   );
 
   const recentLeads = useMemo(() => {
@@ -263,129 +247,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
       </div>
-
-      {/* Automated Follow-Up Reminders Banner */}
-      {dueFollowUps.length > 0 && (
-        <div className="card border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-white to-orange-50/70 p-4 dark:border-amber-500/30 dark:from-amber-500/10 dark:via-surface-cardDark dark:to-orange-500/10">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                <BellRing className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  {dueFollowUps.length} Lead{dueFollowUps.length > 1 ? 's' : ''} Due for Follow-Up
-                  <span className="ml-2 rounded-full bg-amber-200/70 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-500/25 dark:text-amber-200">
-                    ≥ {followUp?.reminderDays ?? 10} days
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Open leads with no status change. Send an Email or WhatsApp follow-up; next reminder resets for {followUp?.reminderDays ?? 10} days.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('settings')}
-              className="btn-secondary w-fit px-3 py-1.5 text-xs"
-            >
-              Configure Rules
-            </button>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {dueFollowUps.slice(0, 6).map((item) => {
-              const msg = renderFollowUpMessage(
-                followUp?.messageTemplate ||
-                  'Hi {{contactPerson}}, checking in on {{clientName}} ({{stage}}).',
-                item.lead,
-                item.daysSinceReference
-              );
-              return (
-                <div
-                  key={item.lead.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900/60"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                      {item.lead.clientName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {item.lead.stage} · {item.daysSinceReference}d {item.isRepeat ? 'since last msg' : 'old'}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {followUp?.emailEnabled !== false && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetEmail = followUp?.recipientEmail?.trim();
-                          if (!targetEmail) {
-                            onNavigate('settings');
-                            return;
-                          }
-                          window.open(
-                            `mailto:${targetEmail}?subject=${encodeURIComponent(`Lead Follow-Up Reminder: ${item.lead.clientName}`)}&body=${encodeURIComponent(msg)}`,
-                            '_blank'
-                          );
-                          onMarkReminderSent(item.lead.id);
-                        }}
-                        className={`rounded-lg p-1.5 transition ${
-                          followUp?.recipientEmail
-                            ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300'
-                            : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
-                        }`}
-                        title={
-                          followUp?.recipientEmail
-                            ? `Send reminder to your official mail: ${followUp.recipientEmail}`
-                            : 'Set your Official Reminder Email in Settings'
-                        }
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    {followUp?.whatsappEnabled !== false && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetWa = followUp?.recipientWhatsapp?.trim();
-                          if (!targetWa) {
-                            onNavigate('settings');
-                            return;
-                          }
-                          window.open(
-                            `https://wa.me/${sanitizePhoneForWhatsApp(targetWa)}?text=${encodeURIComponent(msg)}`,
-                            '_blank',
-                            'noopener,noreferrer'
-                          );
-                          onMarkReminderSent(item.lead.id);
-                        }}
-                        className={`rounded-lg p-1.5 transition ${
-                          followUp?.recipientWhatsapp
-                            ? 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-500/20 dark:text-green-300'
-                            : 'bg-slate-100 text-slate-400 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-500'
-                        }`}
-                        title={
-                          followUp?.recipientWhatsapp
-                            ? `Send reminder to your official WhatsApp: ${followUp.recipientWhatsapp}`
-                            : 'Set your Official Reminder WhatsApp in Settings'
-                        }
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => onMarkReminderSent(item.lead.id)}
-                      className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/20 dark:text-emerald-300"
-                      title="Mark reminder sent today"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Quick Action Menus */}
       <div className="card p-3 sm:p-3.5">
